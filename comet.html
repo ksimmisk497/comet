@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Comet</title>
+<script src="register-sw.js"></script>
+<script src="uv/uv.bundle.js"></script>
+<script src="uv/uv.config.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:#fff}
+.desktop{position:relative;width:100%;height:100%;background:#000}
+#bg{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+
+.clock-container{position:absolute;top:28px;left:50%;transform:translateX(-50%);text-align:center;z-index:10;pointer-events:none}
+.time{font-size:42px;font-weight:300;letter-spacing:1px;color:#e8e8e8;line-height:1.1}
+.date{font-size:13px;font-weight:400;letter-spacing:1.5px;color:#a0a0a0;margin-top:4px;text-transform:uppercase}
+
+/* Desktop icons */
+.desk-icons{position:absolute;top:16px;left:12px;display:flex;flex-direction:column;gap:10px;z-index:20}
+.desk-icon{display:flex;flex-direction:column;align-items:center;width:68px;cursor:pointer;padding:6px 2px;border-radius:8px;transition:background .15s}
+.desk-icon:hover{background:rgba(255,255,255,.08)}
+.desk-icon .ico{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;margin-bottom:3px;overflow:hidden}
+.desk-icon .ico svg,.desk-icon .ico img{width:28px;height:28px}
+.desk-icon span{font-size:11px;color:#ddd;text-align:center;text-shadow:0 1px 3px #000}
+
+/* Dock / Taskbar */
+.dock{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px 10px;background:rgba(30,30,30,.9);backdrop-filter:blur(22px);border-radius:16px;border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 32px rgba(0,0,0,.55);z-index:100}
+.dock-item{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s,transform .15s;position:relative}
+.dock-item:hover{background:rgba(255,255,255,.1);transform:translateY(-2px)}
+.dock-item:active{transform:scale(.92)}
+.dock-item svg,.dock-item img{width:20px;height:20px}
+.dock-item .running-dot{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:#60a5fa;opacity:0;transition:opacity .15s}
+.dock-item.open .running-dot{opacity:1}
+.dock-item.minimized .running-dot{background:#fbbf24}
+.start-btn svg{width:16px;height:16px;fill:#e0e0e0}
+.dock-divider{width:1px;height:20px;background:rgba(255,255,255,.12);margin:0 3px}
+.tray-icon{width:28px;height:28px;opacity:.85}
+.tray-icon:hover{opacity:1}
+.tray-icon svg{width:15px;height:15px;fill:#e0e0e0}
+.badge{position:absolute;top:1px;right:1px;width:7px;height:7px;background:#ff453a;border-radius:50%;display:none}
+.badge.show{display:block}
+
+/* Volume */
+.volume-popup{position:absolute;bottom:66px;left:50%;transform:translateX(-50%);width:46px;height:150px;background:rgba(30,30,30,.96);backdrop-filter:blur(20px);border-radius:14px;border:1px solid rgba(255,255,255,.1);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 0;z-index:200;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.volume-popup.show{display:flex}
+.volume-value{font-size:11px;color:#ccc}
+.volume-slider-wrap{height:90px;width:6px;position:relative}
+.volume-track{width:6px;height:100%;background:rgba(255,255,255,.15);border-radius:3px;position:relative;cursor:pointer}
+.volume-fill{position:absolute;bottom:0;left:0;width:100%;background:#fff;border-radius:3px;height:70%}
+.volume-thumb{position:absolute;left:50%;transform:translateX(-50%);width:12px;height:12px;background:#fff;border-radius:50%;bottom:calc(70% - 6px);cursor:grab}
+
+/* Notifs */
+.notif-panel{position:absolute;bottom:66px;right:calc(50% - 130px);width:300px;max-height:400px;background:rgba(25,25,25,.96);backdrop-filter:blur(24px);border-radius:14px;border:1px solid rgba(255,255,255,.1);display:none;flex-direction:column;z-index:200;box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden}
+.notif-panel.show{display:flex}
+.notif-header{padding:12px 14px;font-size:13px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center}
+.notif-header button{background:none;border:none;color:#aaa;font-size:11px;cursor:pointer;padding:3px 7px;border-radius:5px}
+.notif-header button:hover{background:rgba(255,255,255,.08);color:#fff}
+.notif-list{overflow-y:auto;flex:1;padding:6px}
+.notif-item{background:rgba(255,255,255,.05);border-radius:8px;padding:10px 12px;margin-bottom:5px}
+.notif-title{font-size:12px;font-weight:600;margin-bottom:2px}
+.notif-body{font-size:11px;color:#bbb;line-height:1.4}
+.notif-time{font-size:10px;color:#777;margin-top:4px}
+.notif-empty{text-align:center;padding:36px 16px;color:#666;font-size:12px}
+.toast-container{position:absolute;top:86px;right:20px;display:flex;flex-direction:column;gap:8px;z-index:300;pointer-events:none}
+.toast{background:rgba(30,30,30,.95);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:12px 16px;min-width:240px;max-width:320px;box-shadow:0 8px 32px rgba(0,0,0,.5);animation:toastIn .3s ease;pointer-events:auto}
+.toast-title{font-size:12px;font-weight:600;margin-bottom:2px}
+.toast-body{font-size:11px;color:#bbb}
+@keyframes toastIn{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:translateX(0)}}
+
+/* Windows */
+.window{position:absolute;min-width:300px;min-height:180px;background:rgba(28,28,30,var(--win-opacity,0.97));backdrop-filter:blur(var(--win-blur,24px));border-radius:10px;border:1px solid rgba(255,255,255,.1);box-shadow:0 16px 48px rgba(0,0,0,.55);display:flex;flex-direction:column;overflow:hidden;z-index:50;transition:box-shadow .15s}
+.window.focused{border-color:rgba(255,255,255,.2);box-shadow:0 20px 56px rgba(0,0,0,.65)}
+.win-titlebar{height:34px;background:rgba(255,255,255,.04);display:flex;align-items:center;padding:0 10px;cursor:grab;gap:8px;flex-shrink:0}
+.win-titlebar:active{cursor:grabbing}
+.win-controls{display:flex;gap:5px}
+.win-btn{width:14px;height:14px;border-radius:50%;border:none;cursor:pointer;flex-shrink:0;padding:0;position:relative;z-index:2}
+.win-btn.close{background:#ff5f57}
+.win-btn.min{background:#febc2e}
+.win-btn.max{background:#28c840}
+.win-btn:hover{filter:brightness(1.15)}
+.win-title{font-size:12px;font-weight:500;color:#ddd;flex:1;display:flex;align-items:center;gap:6px}
+.win-title svg{width:14px;height:14px}
+.win-body{flex:1;overflow:auto;position:relative}
+
+/* Apps */
+.calc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:14px}
+.calc-display{grid-column:1/-1;background:rgba(0,0,0,.45);border-radius:8px;padding:12px 14px;font-size:26px;text-align:right;font-family:Consolas,monospace;margin-bottom:2px;min-height:48px}
+.calc-btn{background:rgba(255,255,255,.08);border:none;color:#fff;font-size:16px;padding:12px;border-radius:7px;cursor:pointer}
+.calc-btn:hover{background:rgba(255,255,255,.14)}
+.calc-btn.op{background:rgba(100,150,255,.22)}
+.calc-btn.eq{background:rgba(70,130,255,.4)}
+
+.term-body{background:#0a0a0a;color:#c8c8c8;font-family:Consolas,monospace;font-size:12.5px;padding:10px 12px;height:100%;overflow-y:auto;line-height:1.55}
+.term-body .prompt{color:#4ade80}.term-body .path{color:#60a5fa}
+.term-input{background:transparent;border:none;color:#e0e0e0;font-family:inherit;font-size:12.5px;outline:none;width:calc(100% - 24px)}
+
+.note-toolbar{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.02)}
+.note-toolbar button{background:rgba(255,255,255,.07);border:none;color:#ccc;padding:5px 10px;border-radius:5px;font-size:11px;cursor:pointer}
+.note-toolbar button:hover{background:rgba(255,255,255,.12);color:#fff}
+.note-area{width:100%;height:calc(100% - 38px);background:transparent;border:none;color:#e8e8e8;font-family:inherit;font-size:13.5px;padding:14px;resize:none;outline:none;line-height:1.65}
+
+.settings-nav{display:flex;border-bottom:1px solid rgba(255,255,255,.06)}
+.settings-nav button{flex:1;background:none;border:none;color:#999;padding:10px;font-size:12px;cursor:pointer;border-bottom:2px solid transparent}
+.settings-nav button.active{color:#fff;border-bottom-color:#3b82f6}
+.settings-section{padding:14px 16px}
+.settings-section h3{font-size:11px;color:#888;margin-bottom:10px;text-transform:uppercase;letter-spacing:.6px}
+.setting-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:13px}
+.setting-row input[type=range]{width:120px;accent-color:#3b82f6}
+.toggle{width:36px;height:20px;background:rgba(255,255,255,.14);border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.toggle.on{background:#3b82f6}
+.toggle::after{content:"";position:absolute;width:14px;height:14px;background:#fff;border-radius:50%;top:3px;left:3px;transition:left .15s}
+.toggle.on::after{left:19px}
+.setting-hint{font-size:11px;color:#666;margin-top:2px}
+
+.store-header{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.06)}
+.store-header h2{font-size:16px;font-weight:600}
+.store-header p{font-size:11px;color:#888;margin-top:2px}
+.store-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;padding:14px}
+.store-card{background:rgba(255,255,255,.04);border-radius:10px;padding:14px 10px;text-align:center;cursor:pointer;transition:background .15s;border:1px solid transparent}
+.store-card:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.08)}
+.store-card .si{width:36px;height:36px;margin:0 auto 8px;display:flex;align-items:center;justify-content:center}
+.store-card .si svg,.store-card .si img{width:28px;height:28px}
+.store-card .sn{font-size:12px;color:#ddd}
+.store-card .sd{font-size:10px;color:#777;margin-top:2px}
+
+.code-toolbar{display:flex;gap:4px;padding:6px 10px;background:#252526;border-bottom:1px solid #1e1e1e;font-size:11px;color:#ccc}
+.code-toolbar span{padding:3px 8px;border-radius:3px;cursor:pointer}
+.code-toolbar span.active{background:#1e1e1e;color:#fff}
+.code-area{width:100%;height:calc(100% - 30px);background:#1e1e1e;border:none;color:#d4d4d4;font-family:Consolas,monospace;font-size:12.5px;padding:12px 14px;resize:none;outline:none;line-height:1.5;tab-size:2}
+
+
+
+/* Web browser (from wes-os, branded Comet) */
+.web {
+  display: flex; flex-direction: column; height: 100%;
+  background: #120f1a; color: #fff;
+}
+.web-tabs {
+  display: flex; align-items: flex-end; gap: 2px;
+  padding: 6px 8px 0; background: #0c0a12;
+  overflow-x: auto; flex-shrink: 0; min-height: 36px;
+}
+.web-tab {
+  display: flex; align-items: center; gap: 8px;
+  max-width: 180px; min-width: 100px;
+  padding: 8px 10px; border: 0; border-radius: 8px 8px 0 0;
+  background: transparent; color: #aaa; font-size: 12px;
+  cursor: pointer;
+}
+.web-tab span {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: left;
+}
+.web-tab.active { background: #1e1830; color: #fff; }
+.web-tab:hover:not(.active) { background: rgba(255,255,255,0.05); }
+.web-x {
+  border: 0; background: transparent; color: #888;
+  width: 18px; height: 18px; border-radius: 4px; font-size: 14px; line-height: 1; cursor: pointer;
+}
+.web-x:hover { background: rgba(255,255,255,0.12); color: #fff; }
+.web-new {
+  width: 28px; height: 28px; border: 0; border-radius: 6px;
+  background: transparent; color: #aaa; font-size: 16px; margin-bottom: 4px; cursor: pointer;
+}
+.web-new:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.web-chrome {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; background: #1a1528;
+  border-bottom: 1px solid rgba(139,92,246,0.15); flex-shrink: 0;
+}
+.web-nav { display: flex; gap: 2px; }
+.web-nav button {
+  width: 34px; height: 34px; border: 0; border-radius: 8px;
+  background: transparent; color: #ddd; font-size: 15px; cursor: pointer;
+}
+.web-nav button:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.web-nav button:disabled { opacity: 0.35; cursor: default; }
+.web-omni {
+  flex: 1; display: flex; align-items: center; gap: 8px;
+  background: #120f1a; border: 1px solid rgba(139,92,246,0.2);
+  border-radius: 20px; padding: 0 14px; height: 34px;
+}
+.web-omni:focus-within {
+  border-color: rgba(167,139,250,0.65);
+  box-shadow: 0 0 0 3px rgba(139,92,246,0.18);
+}
+.web-lock { color: #a78bfa; font-size: 12px; }
+.web-omni input {
+  flex: 1; border: 0; background: transparent; color: #fff;
+  outline: none; font-size: 13px; margin: 0; padding: 0;
+}
+.web-stage { flex: 1; min-height: 0; position: relative; background: #0c0a12; }
+.web-frame { width: 100%; height: 100%; border: 0; background: #fff; }
+.web-home {
+  height: 100%; display: grid; place-items: center;
+  background:
+    radial-gradient(700px 320px at 50% 10%, rgba(139,92,246,0.22), transparent 60%),
+    radial-gradient(500px 240px at 80% 80%, rgba(91,33,182,0.12), transparent),
+    #100e18;
+}
+.web-home-inner {
+  width: min(640px, 92%);
+  display: flex; flex-direction: column; align-items: center; gap: 20px;
+}
+.web-logo {
+  display: flex; align-items: center; gap: 14px;
+  font-size: 40px; font-weight: 700; letter-spacing: -1px;
+  color: #efe8ff;
+}
+.web-logo img {
+  width: 52px; height: 52px; border-radius: 14px;
+  box-shadow: 0 8px 28px rgba(139,92,246,0.35);
+  object-fit: contain;
+}
+.web-logo span {
+  background: linear-gradient(135deg, #c4b5fd, #8b5cf6 50%, #a78bfa);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.web-home-search {
+  width: 100%; display: flex;
+  background: #1a1528; border: 1px solid rgba(139,92,246,0.25);
+  border-radius: 28px; padding: 12px 18px;
+}
+.web-home-search input {
+  flex: 1; border: 0; background: transparent; color: #fff;
+  outline: none; font-size: 15px; margin: 0; padding: 0;
+}
+.web-home-search:focus-within {
+  border-color: rgba(167,139,250,0.7);
+  box-shadow: 0 0 0 3px rgba(139,92,246,0.18);
+}
+.web-shortcuts {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.web-sc {
+  border: 0; background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 14px; padding: 14px 8px 12px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  color: #ddd; cursor: pointer;
+}
+.web-sc:hover {
+  background: rgba(139,92,246,0.12);
+  border-color: rgba(167,139,250,0.4);
+}
+.web-sc-icon {
+  width: 44px; height: 44px; border-radius: 12px;
+  display: grid; place-items: center;
+  font-size: 14px; font-weight: 700;
+  background: rgba(255,255,255,0.08);
+  overflow: hidden;
+}
+.web-sc-icon img {
+  width: 28px; height: 28px; object-fit: contain;
+}
+.web-sc span { font-size: 12px; }
+@media (max-width: 700px) {
+  .web-shortcuts { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="desktop" id="desktop">
+  <canvas id="bg"></canvas>
+  <div class="clock-container">
+    <div class="time" id="time">--:-- --</div>
+    <div class="date" id="date">----------</div>
+  </div>
+  <div class="desk-icons" id="deskIcons"></div>
+<div class="stat"><span>Open apps</span><span id="wApps">0</span></div>
+    <div class="stat"><span>Notifications</span><span id="wNotif">On</span></div>
+    <div class="stat"><span>Transparency</span><span id="wTrans">On</span></div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <div class="volume-popup" id="volumePopup">
+    <div class="volume-value" id="volumeValue">70</div>
+    <div class="volume-slider-wrap"><div class="volume-track" id="volumeTrack"><div class="volume-fill" id="volumeFill"></div><div class="volume-thumb" id="volumeThumb"></div></div></div>
+  </div>
+  <div class="notif-panel" id="notifPanel">
+    <div class="notif-header"><span>Notifications</span><button id="clearNotifs">Clear all</button></div>
+    <div class="notif-list" id="notifList"><div class="notif-empty">No notifications</div></div>
+  </div>
+
+  <div class="dock" id="dock">
+    <div class="dock-item start-btn" title="Start" id="startBtn">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+    </div>
+    <div class="dock-divider"></div>
+    <!-- Pinned apps injected here -->
+    <div id="dockApps" style="display:flex;gap:4px;align-items:center"></div>
+    <div class="dock-divider"></div>
+    <div class="dock-item tray-icon" id="volumeBtn" title="Volume">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+    </div>
+    <div class="dock-item tray-icon" id="notifBtn" title="Notifications">
+      <svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+      <div class="badge" id="notifBadge"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Gray fallback SVGs + load from logos/<id>.png|svg|jpg|webp
+const GRAY = "#a3a3a3";
+const LOGOS_FALLBACK = {
+  browser: `<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#a3a3a3" stroke-width="1.8"/><circle cx="12" cy="12" r="4" stroke="#a3a3a3" stroke-width="1.5"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" stroke="#a3a3a3" stroke-width="1.3"/></svg>`,
+  notepad: `<svg viewBox="0 0 24 24" fill="none"><rect x="5" y="2" width="14" height="20" rx="2" stroke="#a3a3a3" stroke-width="1.6"/><path d="M8 7h8M8 11h8M8 15h5" stroke="#a3a3a3" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  calculator: `<svg viewBox="0 0 24 24" fill="none"><rect x="4" y="2" width="16" height="20" rx="2" stroke="#a3a3a3" stroke-width="1.6"/><rect x="7" y="5" width="10" height="4" rx="1" stroke="#a3a3a3" stroke-width="1.2"/><circle cx="8.5" cy="13" r="1" fill="#a3a3a3"/><circle cx="12" cy="13" r="1" fill="#a3a3a3"/><circle cx="15.5" cy="13" r="1" fill="#a3a3a3"/><circle cx="8.5" cy="17" r="1" fill="#a3a3a3"/><circle cx="12" cy="17" r="1" fill="#a3a3a3"/><circle cx="15.5" cy="17" r="1" fill="#a3a3a3"/></svg>`,
+  settings: `<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="#a3a3a3" stroke-width="1.6"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V20a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H10a1.7 1.7 0 0 0 1-1.5V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V10c.5.3 1 .9 1.1 1.5H20a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1.1z" stroke="#a3a3a3" stroke-width="1.3"/></svg>`,
+  code: `<svg viewBox="0 0 24 24" fill="none"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14" stroke="#a3a3a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  store: `<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="1.5" stroke="#a3a3a3" stroke-width="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5" stroke="#a3a3a3" stroke-width="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5" stroke="#a3a3a3" stroke-width="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5" stroke="#a3a3a3" stroke-width="1.5"/></svg>`,
+  terminal: `<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="3" width="20" height="18" rx="2" stroke="#a3a3a3" stroke-width="1.6"/><path d="M6 10l3 2.5L6 15M12 15h5" stroke="#a3a3a3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+};
+
+// Try logos/<id>.png, .svg, .webp, .jpg — first that loads wins
+const LOGO_EXTS = ["png", "svg", "webp", "jpg", "jpeg", "ico"];
+const LOGOS = {}; // id -> html string (img or svg)
+
+function logoHtml(id, size) {
+  if (LOGOS[id]) return LOGOS[id];
+  return LOGOS_FALLBACK[id] || LOGOS_FALLBACK.browser;
+}
+
+function loadLogo(id) {
+  return new Promise((resolve) => {
+    let i = 0;
+    function tryNext() {
+      if (i >= LOGO_EXTS.length) {
+        LOGOS[id] = LOGOS_FALLBACK[id] || LOGOS_FALLBACK.browser;
+        resolve(LOGOS[id]);
+        return;
+      }
+      const src = "logos/" + id + "." + LOGO_EXTS[i++];
+      const img = new Image();
+      img.onload = () => {
+        LOGOS[id] = `<img src="${src}" alt="${id}" draggable="false" style="width:100%;height:100%;object-fit:contain"/>`;
+        resolve(LOGOS[id]);
+      };
+      img.onerror = tryNext;
+      img.src = src;
+    }
+    tryNext();
+  });
+}
+
+async function loadAllLogos(ids) {
+  await Promise.all(ids.map(loadLogo));
+}
+
+const APPS = {
+  browser:    { name: "Comet",      w: 960, h: 620 },
+  notepad:    { name: "Notepad",    w: 460, h: 380 },
+  calculator: { name: "Calculator", w: 290, h: 380 },
+  settings:   { name: "Settings",   w: 420, h: 440 },
+  code:       { name: "Code",       w: 560, h: 400 },
+  store:      { name: "Store",      w: 480, h: 380 },
+  terminal:   { name: "Terminal",   w: 540, h: 340 }
+};
+function appLogo(id) { return logoHtml(id); }
+const DESKTOP_ORDER = ["browser","notepad","calculator","settings","code","store","terminal"];
+const DOCK_PINNED = ["browser","terminal","notepad","calculator","code","settings","store"];
+
+/* Settings state */
+const settings = {
+  volume: 70,
+  notifications: true,
+  transparency: true,
+  blur: true,
+  showWidget: true,
+  showDesktopIcons: true
+};
+try {
+  const s = JSON.parse(localStorage.getItem("comet-settings") || "{}");
+  Object.assign(settings, s);
+} catch(e){}
+
+function saveSettings() {
+  localStorage.setItem("comet-settings", JSON.stringify(settings));
+  applySettings();
+}
+
+function applySettings() {
+  document.documentElement.style.setProperty("--win-opacity", settings.transparency ? "0.97" : "1");
+  document.documentElement.style.setProperty("--win-blur", settings.blur ? "24px" : "0px");
+  const di=document.getElementById("deskIcons"); if(di) di.style.display = settings.showDesktopIcons ? "" : "none";
+  setVolume(settings.volume, true);
+}
+
+/* ===== WINDOW MANAGER ===== */
+let zTop = 50;
+const openWindows = {}; // id -> { el, minimized }
+
+function updateDockState() {
+  DOCK_PINNED.forEach(id => {
+    const btn = document.querySelector(`.dock-item[data-app="${id}"]`);
+    if (!btn) return;
+    const win = openWindows[id];
+    btn.classList.toggle("open", !!win && !win.minimized);
+    btn.classList.toggle("minimized", !!win && win.minimized);
+  });
+  }
+
+function createWindow(id) {
+  if (openWindows[id]) {
+    restoreWindow(id);
+    return;
+  }
+  const app = APPS[id];
+  if (!app) return;
+  const win = document.createElement("div");
+  win.className = "window focused";
+  win.dataset.id = id;
+  win.style.cssText = `width:${app.w}px;height:${app.h}px;left:${70+Math.random()*80}px;top:${50+Math.random()*60}px;z-index:${++zTop}`;
+  win.innerHTML = `
+    <div class="win-titlebar">
+      <div class="win-controls">
+        <button type="button" class="win-btn close" data-act="close" title="Close"></button>
+        <button type="button" class="win-btn min" data-act="min" title="Minimize"></button>
+        <button type="button" class="win-btn max" data-act="max" title="Maximize"></button>
+      </div>
+      <div class="win-title"><span>${app.name}</span></div>
+    </div>
+    <div class="win-body" id="body-${id}"></div>`;
+  document.getElementById("desktop").appendChild(win);
+  openWindows[id] = { el: win, minimized: false };
+
+  const btnClose = win.querySelector('[data-act="close"]');
+  const btnMin = win.querySelector('[data-act="min"]');
+  const btnMax = win.querySelector('[data-act="max"]');
+  btnClose.addEventListener("mousedown", e => e.stopPropagation());
+  btnMin.addEventListener("mousedown", e => e.stopPropagation());
+  btnMax.addEventListener("mousedown", e => e.stopPropagation());
+  btnClose.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); closeWindow(id); });
+  btnMin.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); minimizeWindow(id); });
+  btnMax.addEventListener("click", e => {
+    e.preventDefault(); e.stopPropagation();
+    if (win.dataset.max) {
+      win.style.left=win.dataset.ol; win.style.top=win.dataset.ot;
+      win.style.width=win.dataset.ow; win.style.height=win.dataset.oh;
+      delete win.dataset.max;
+    } else {
+      win.dataset.ol=win.style.left; win.dataset.ot=win.style.top;
+      win.dataset.ow=win.style.width; win.dataset.oh=win.style.height;
+      win.style.left="16px"; win.style.top="16px";
+      win.style.width=(innerWidth-32)+"px"; win.style.height=(innerHeight-80)+"px";
+      win.dataset.max="1";
+    }
+  });
+
+  const bar = win.querySelector(".win-titlebar");
+  let drag=false, ox=0, oy=0;
+  bar.onmousedown = e => {
+    if (e.target.classList.contains("win-btn")) return;
+    drag=true; ox=e.clientX-win.offsetLeft; oy=e.clientY-win.offsetTop; focusWindow(id);
+  };
+  window.addEventListener("mousemove", e => { if(drag){ win.style.left=(e.clientX-ox)+"px"; win.style.top=(e.clientY-oy)+"px"; }});
+  window.addEventListener("mouseup", () => drag=false);
+  win.onmousedown = () => focusWindow(id);
+
+  buildApp(id, document.getElementById("body-"+id));
+  updateDockState();
+}
+
+function focusWindow(id) {
+  Object.values(openWindows).forEach(w => w.el.classList.remove("focused"));
+  const w = openWindows[id];
+  if (w) { w.el.classList.add("focused"); w.el.style.zIndex = ++zTop; }
+}
+
+function minimizeWindow(id) {
+  const w = openWindows[id];
+  if (!w) return;
+  w.el.style.display = "none";
+  w.minimized = true;
+  updateDockState();
+}
+
+function restoreWindow(id) {
+  const w = openWindows[id];
+  if (!w) return;
+  w.el.style.display = "";
+  w.minimized = false;
+  focusWindow(id);
+  updateDockState();
+}
+
+function closeWindow(id) {
+  const w = openWindows[id];
+  if (!w) return;
+  w.el.remove();
+  delete openWindows[id];
+  updateDockState();
+}
+
+
+/* ===== UV PROXY (MountOs-style) ===== */
+function ensureProxySW() {
+  if (window.__cometSWPromise) return window.__cometSWPromise;
+  if (location.protocol === "file:" || location.origin === "null") {
+    window.__cometSWReady = false;
+    window.__cometSWPromise = Promise.resolve();
+    return window.__cometSWPromise;
+  }
+  if (typeof registerSW === "function") {
+    window.__cometSWPromise = registerSW().then(function () {
+      window.__cometSWReady = true;
+    }).catch(function (err) {
+      console.warn("SW register failed", err);
+      window.__cometSWReady = false;
+    });
+    return window.__cometSWPromise;
+  }
+  window.__cometSWReady = false;
+  window.__cometSWPromise = Promise.resolve();
+  return window.__cometSWPromise;
+}
+function normalizeUrl(raw) {
+  raw = String(raw || "").trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(raw)) return "https://" + raw;
+  return "https://duckduckgo.com/?q=" + encodeURIComponent(raw);
+}
+function toProxyUrl(raw) {
+  var url = normalizeUrl(raw);
+  try {
+    if (typeof __uv$config !== "undefined" && __uv$config.encodeUrl && __uv$config.prefix) {
+      // Ensure bare points at Comet worker
+      if (__uv$config.bareServers) {
+        __uv$config.bare = "https://comet.ksimmisk497.workers.dev/";
+      }
+      return __uv$config.prefix + __uv$config.encodeUrl(url);
+    }
+  } catch (e) {}
+  return url;
+}
+function canUseProxy() {
+  return !!(typeof __uv$config !== "undefined" && __uv$config.encodeUrl && __uv$config.prefix && location.protocol !== "file:");
+}
+// Preferred bare worker
+window.__cometBare = "https://comet.ksimmisk497.workers.dev/";
+
+function openApp(id) {
+  if (openWindows[id]) {
+    if (openWindows[id].minimized) restoreWindow(id);
+    else focusWindow(id);
+  } else {
+    createWindow(id);
+  }
+}
+
+/* ===== APP CONTENT ===== */
+function buildApp(id, el) {
+  if (id === "calculator") {
+    el.innerHTML = `<div class="calc-grid">
+      <div class="calc-display" id="calcDisp">0</div>
+      <button class="calc-btn" data-v="C">C</button><button class="calc-btn" data-v="±">±</button>
+      <button class="calc-btn" data-v="%">%</button><button class="calc-btn op" data-v="/">÷</button>
+      <button class="calc-btn" data-v="7">7</button><button class="calc-btn" data-v="8">8</button>
+      <button class="calc-btn" data-v="9">9</button><button class="calc-btn op" data-v="*">×</button>
+      <button class="calc-btn" data-v="4">4</button><button class="calc-btn" data-v="5">5</button>
+      <button class="calc-btn" data-v="6">6</button><button class="calc-btn op" data-v="-">−</button>
+      <button class="calc-btn" data-v="1">1</button><button class="calc-btn" data-v="2">2</button>
+      <button class="calc-btn" data-v="3">3</button><button class="calc-btn op" data-v="+">+</button>
+      <button class="calc-btn" data-v="0" style="grid-column:span 2">0</button>
+      <button class="calc-btn" data-v=".">.</button><button class="calc-btn eq" data-v="=">=</button>
+    </div>`;
+    let cur="0", prev=null, op=null, reset=false;
+    const disp=el.querySelector("#calcDisp");
+    el.querySelectorAll(".calc-btn").forEach(b=>{
+      b.onclick=()=>{
+        const v=b.dataset.v;
+        if((v>="0"&&v<="9")||v==="."){ if(reset){cur="0";reset=false;} if(v==="."&&cur.includes("."))return; cur=cur==="0"&&v!=="."?v:cur+v; }
+        else if(v==="C"){cur="0";prev=null;op=null;}
+        else if(v==="±"){cur=String(-parseFloat(cur));}
+        else if(v==="%"){cur=String(parseFloat(cur)/100);}
+        else if("+-*/".includes(v)){ if(prev!==null&&op&&!reset)cur=String(cmp(prev,op,cur)); prev=cur;op=v;reset=true; }
+        else if(v==="="){ if(prev!==null&&op){cur=String(cmp(prev,op,cur));prev=null;op=null;reset=true;} }
+        disp.textContent=cur.length>12?parseFloat(cur).toExponential(5):cur;
+      };
+    });
+    function cmp(a,o,b){a=+a;b=+b;if(o==="+")return a+b;if(o==="-")return a-b;if(o==="*")return a*b;if(o==="/")return b===0?"Error":a/b;}
+  }
+
+  else if (id === "notepad") {
+    const saved = localStorage.getItem("comet-note") || "";
+    el.innerHTML = `
+      <div class="note-toolbar">
+        <button id="noteNew">New</button>
+        <button id="noteSave">Save</button>
+        <button id="noteClear">Clear</button>
+      </div>
+      <textarea class="note-area" id="noteArea" placeholder="Start typing...">${saved}</textarea>`;
+    const ta = el.querySelector("#noteArea");
+    ta.oninput = () => localStorage.setItem("comet-note", ta.value);
+    el.querySelector("#noteSave").onclick = () => { localStorage.setItem("comet-note", ta.value); if(settings.notifications) WebOS.notify("Notepad","Saved"); };
+    el.querySelector("#noteNew").onclick = () => { ta.value=""; localStorage.removeItem("comet-note"); };
+    el.querySelector("#noteClear").onclick = () => { ta.value=""; };
+  }
+
+  else if (id === "terminal") {
+    el.innerHTML = `<div class="term-body" id="termOut"></div>`;
+    const out = el.querySelector("#termOut");
+    const hist=[]; let hIdx=-1;
+    function print(t){ out.innerHTML += t + "\n"; out.scrollTop = out.scrollHeight; }
+    function promptLine(){
+      const line=document.createElement("div");
+      line.innerHTML=`<span class="prompt">guest@comet</span>:<span class="path">~</span>$ <input class="term-input" autofocus/>`;
+      out.appendChild(line);
+      const inp=line.querySelector("input");
+      inp.focus();
+      inp.onkeydown=e=>{
+        if(e.key==="Enter"){
+          const cmd=inp.value.trim(); inp.disabled=true;
+          hist.push(cmd); hIdx=hist.length;
+          run(cmd); promptLine();
+        } else if(e.key==="ArrowUp"&&hIdx>0){hIdx--;inp.value=hist[hIdx]||"";}
+        else if(e.key==="ArrowDown"){ if(hIdx<hist.length-1){hIdx++;inp.value=hist[hIdx]||"";}else{hIdx=hist.length;inp.value="";} }
+      };
+    }
+    function run(cmd){
+      const [c,...a]=cmd.split(/\s+/);
+      if(!c)return;
+      if(c==="help")print("help  clear  date  echo  whoami  uname  ls  neofetch  open <app>  settings");
+      else if(c==="clear")out.innerHTML="";
+      else if(c==="date")print(new Date().toString());
+      else if(c==="echo")print(a.join(" "));
+      else if(c==="whoami")print("guest");
+      else if(c==="uname")print("CometOS 1.0");
+      else if(c==="ls")print("Desktop  Documents  Downloads  Pictures");
+      else if(c==="neofetch")print("  OS: Comet 1.0\n  Host: Browser\n  Shell: cometsh\n  Resolution: "+innerWidth+"x"+innerHeight+"\n  Apps open: "+Object.keys(openWindows).length);
+      else if(c==="settings"){openApp("settings");print("Opened settings");}
+      else if(c==="open"&&a[0]&&APPS[a[0]]){openApp(a[0]);print("Opened "+a[0]);}
+      else print("command not found: "+c);
+    }
+    print("Comet Terminal — type help");
+    promptLine();
+  }
+
+  else if (id === "settings") {
+    el.innerHTML = `
+      <div class="settings-nav">
+        <button class="active" data-tab="sys">System</button>
+        <button data-tab="app">Appearance</button>
+        <button data-tab="desk">Desktop</button>
+        <button data-tab="about">About</button>
+      </div>
+      <div id="setContent"></div>`;
+    const content = el.querySelector("#setContent");
+    function show(tab) {
+      el.querySelectorAll(".settings-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab===tab));
+      if (tab==="sys") {
+        content.innerHTML=`
+          <div class="settings-section"><h3>Audio</h3>
+            <div class="setting-row"><span>Volume</span><input type="range" min="0" max="100" value="${settings.volume}" id="setVol"/></div>
+            <div class="setting-hint">Also controllable from the taskbar speaker</div>
+          </div>
+          <div class="settings-section"><h3>Notifications</h3>
+            <div class="setting-row"><span>Enable notifications</span><div class="toggle ${settings.notifications?"on":""}" id="togNotif"></div></div>
+          </div>`;
+        content.querySelector("#setVol").oninput = e => { settings.volume = +e.target.value; saveSettings(); };
+        content.querySelector("#togNotif").onclick = function() {
+          this.classList.toggle("on");
+          settings.notifications = this.classList.contains("on");
+          saveSettings();
+        };
+      } else if (tab==="app") {
+        content.innerHTML=`
+          <div class="settings-section"><h3>Window effects</h3>
+            <div class="setting-row"><span>Transparency</span><div class="toggle ${settings.transparency?"on":""}" id="togTrans"></div></div>
+            <div class="setting-row"><span>Blur</span><div class="toggle ${settings.blur?"on":""}" id="togBlur"></div></div>
+          </div>`;
+        content.querySelector("#togTrans").onclick = function() {
+          this.classList.toggle("on");
+          settings.transparency = this.classList.contains("on");
+          saveSettings();
+        };
+        content.querySelector("#togBlur").onclick = function() {
+          this.classList.toggle("on");
+          settings.blur = this.classList.contains("on");
+          saveSettings();
+        };
+      } else if (tab==="desk") {
+        content.innerHTML=`
+          <div class="settings-section"><h3>Desktop</h3>
+            <div class="setting-row"><span>Show desktop icons</span><div class="toggle ${settings.showDesktopIcons?"on":""}" id="togIcons"></div></div>
+          </div>`;
+        content.querySelector("#togIcons").onclick = function() {
+          this.classList.toggle("on");
+          settings.showDesktopIcons = this.classList.contains("on");
+          saveSettings();
+        };
+      } else {
+        content.innerHTML=`
+          <div class="settings-section"><h3>Comet OS</h3>
+            <div class="setting-row"><span>Version</span><span style="color:#888">1.0</span></div>
+            <div class="setting-row"><span>Runtime</span><span style="color:#888">Web</span></div>
+            <div class="setting-row"><span>Asteroid cursor</span><span style="color:#888">Active</span></div>
+          </div>
+          <div class="settings-section">
+            <div class="setting-row"><span></span><button id="resetSettings" style="background:rgba(255,255,255,.08);border:none;color:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px">Reset all settings</button></div>
+          </div>`;
+        content.querySelector("#resetSettings").onclick = () => {
+          Object.assign(settings, { volume:70, notifications:true, transparency:true, blur:true, showWidget:true, showDesktopIcons:true });
+          saveSettings();
+          if (settings.notifications) WebOS.notify("Settings", "Reset to defaults");
+          show("about");
+        };
+      }
+    }
+    el.querySelectorAll(".settings-nav button").forEach(b => b.onclick = () => show(b.dataset.tab));
+    show("sys");
+  }
+
+  else if (id === "store") {
+    el.innerHTML = `
+      <div class="store-header"><h2>Comet Store</h2><p>Installed apps on this system</p></div>
+      <div class="store-grid">${Object.entries(APPS).map(([k,a])=>`
+        <div class="store-card" data-app="${k}">
+          <div class="si">${appLogo(k)}</div>
+          <div class="sn">${a.name}</div>
+          <div class="sd">Open</div>
+        </div>`).join("")}</div>`;
+    el.querySelectorAll(".store-card").forEach(c => c.onclick = () => openApp(c.dataset.app));
+  }
+
+  else if (id === "code") {
+    const sample = `// Comet Code\nfunction main() {\n  console.log("Hello from Comet");\n  return 0;\n}\n\nmain();\n`;
+    el.innerHTML = `
+      <div class="code-toolbar">
+        <span class="active">main.js</span>
+        <span>styles.css</span>
+      </div>
+      <textarea class="code-area" id="codeArea" spellcheck="false">${sample}</textarea>`;
+    const ta = el.querySelector("#codeArea");
+    ta.onkeydown = e => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const s = ta.selectionStart;
+        ta.value = ta.value.slice(0,s) + "  " + ta.value.slice(ta.selectionEnd);
+        ta.selectionStart = ta.selectionEnd = s + 2;
+      }
+    };
+  }
+
+  else if (id === "browser") {
+    const BROWSER_SHORTCUTS = [
+      { name: "Google", url: "https://www.google.com/", icon: "https://www.google.com/s2/favicons?domain=google.com&sz=128" },
+      { name: "YouTube", url: "https://www.youtube.com/", icon: "https://www.google.com/s2/favicons?domain=youtube.com&sz=128" },
+      { name: "Discord", url: "https://discord.com/app", icon: "https://www.google.com/s2/favicons?domain=discord.com&sz=128" },
+      { name: "Reddit", url: "https://www.reddit.com/", icon: "https://www.google.com/s2/favicons?domain=reddit.com&sz=128" },
+      { name: "GitHub", url: "https://github.com/", icon: "https://www.google.com/s2/favicons?domain=github.com&sz=128" },
+      { name: "Twitch", url: "https://www.twitch.tv/", icon: "https://www.google.com/s2/favicons?domain=twitch.tv&sz=128" },
+      { name: "Wikipedia", url: "https://en.wikipedia.org/", icon: "https://www.google.com/s2/favicons?domain=wikipedia.org&sz=128" },
+      { name: "DuckDuckGo", url: "https://duckduckgo.com/", icon: "https://www.google.com/s2/favicons?domain=duckduckgo.com&sz=128" }
+    ];
+    const tabs = [{ id: 1, title: "New tab", url: "", history: [], index: -1 }];
+    let active = 1;
+    let nextId = 2;
+
+    el.innerHTML = `
+      <div class="web">
+        <div class="web-tabs" id="web-tabs"></div>
+        <div class="web-chrome">
+          <div class="web-nav">
+            <button type="button" id="web-back" title="Back">←</button>
+            <button type="button" id="web-fwd" title="Forward">→</button>
+            <button type="button" id="web-reload" title="Reload">↻</button>
+            <button type="button" id="web-home" title="Home">⌂</button>
+          </div>
+          <form id="web-form" class="web-omni">
+            <span class="web-lock">◎</span>
+            <input id="web-url" type="text" placeholder="Search or enter address" spellcheck="false" autocomplete="off" />
+          </form>
+        </div>
+        <div class="web-stage" id="web-stage"></div>
+      </div>`;
+
+    const tabsEl = el.querySelector("#web-tabs");
+    const stage = el.querySelector("#web-stage");
+    const urlInput = el.querySelector("#web-url");
+    const backBtn = el.querySelector("#web-back");
+    const fwdBtn = el.querySelector("#web-fwd");
+
+    function current() { return tabs.find(x => x.id === active); }
+
+    function normalize(raw) {
+      raw = String(raw || "").trim();
+      if (!raw) return "";
+      if (/^https?:\/\//i.test(raw)) return raw;
+      if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(raw)) return "https://" + raw;
+      return "https://duckduckgo.com/?q=" + encodeURIComponent(raw);
+    }
+
+    function renderTabs() {
+      tabsEl.innerHTML = "";
+      tabs.forEach(tab => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "web-tab" + (tab.id === active ? " active" : "");
+        const label = document.createElement("span");
+        label.textContent = tab.title || "New tab";
+        b.appendChild(label);
+        const x = document.createElement("button");
+        x.type = "button"; x.className = "web-x"; x.textContent = "×";
+        x.onclick = e => {
+          e.stopPropagation();
+          const idx = tabs.findIndex(z => z.id === tab.id);
+          tabs.splice(idx, 1);
+          if (!tabs.length) {
+            tabs.push({ id: nextId++, title: "New tab", url: "", history: [], index: -1 });
+            active = tabs[0].id;
+          } else if (active === tab.id) {
+            active = tabs[Math.max(0, idx - 1)].id;
+          }
+          paint();
+        };
+        b.appendChild(x);
+        b.onclick = () => { active = tab.id; paint(); };
+        tabsEl.appendChild(b);
+      });
+      const add = document.createElement("button");
+      add.type = "button"; add.className = "web-new"; add.textContent = "+";
+      add.onclick = () => {
+        tabs.push({ id: nextId++, title: "New tab", url: "", history: [], index: -1 });
+        active = tabs[tabs.length - 1].id;
+        paint();
+      };
+      tabsEl.appendChild(add);
+    }
+
+    function showHome() {
+      stage.innerHTML = `
+        <div class="web-home">
+          <div class="web-home-inner">
+            <div class="web-logo"><img src="logos/browser.png" alt=""><span>Comet</span></div>
+            <form class="web-home-search" id="web-home-form">
+              <input id="web-home-q" placeholder="Search with Comet" />
+            </form>
+            <div class="web-shortcuts" id="web-shortcuts"></div>
+          </div>
+        </div>`;
+      const grid = stage.querySelector("#web-shortcuts");
+      BROWSER_SHORTCUTS.forEach(s => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "web-sc";
+        b.innerHTML = `<div class="web-sc-icon"><img alt="" loading="lazy" referrerpolicy="no-referrer" /></div><span></span>`;
+        const img = b.querySelector("img");
+        img.src = s.icon;
+        img.onerror = function () {
+          this.remove();
+          b.querySelector(".web-sc-icon").textContent = (s.name || "?")[0];
+        };
+        b.querySelector("span").textContent = s.name;
+        b.onclick = () => navigate(s.url);
+        grid.appendChild(b);
+      });
+      stage.querySelector("#web-home-form").onsubmit = e => {
+        e.preventDefault();
+        navigate(stage.querySelector("#web-home-q").value);
+      };
+    }
+
+    function showProxyError(err) {
+      var msg = (err && err.message) ? err.message : String(err || "Failed to fetch");
+      stage.innerHTML = "";
+      var box = document.createElement("div");
+      box.className = "web-home";
+      box.innerHTML = '<div class="web-home-inner" style="max-width:520px;text-align:left">' +
+        '<div class="web-logo"><span>Proxy error</span></div>' +
+        '<p style="color:#ccc;line-height:1.5;font-size:14px"></p>' +
+        '<p style="color:#888;font-size:12px;margin-top:10px">Host Comet on HTTPS. Bare server: <code>https://comet.ksimmisk497.workers.dev/</code>. You can override with localStorage key <code>comet_bare</code>.</p>' +
+        '</div>';
+      box.querySelector("p").textContent = msg;
+      stage.appendChild(box);
+    }
+
+    function showFrame(url) {
+      stage.innerHTML = "";
+      const frame = document.createElement("iframe");
+      frame.className = "web-frame";
+      frame.setAttribute("allow", "fullscreen");
+      frame.setAttribute("referrerpolicy", "no-referrer");
+      try {
+        frame.src = (typeof toProxyUrl === "function") ? toProxyUrl(url) : url;
+      } catch (e) {
+        showProxyError(e);
+        return;
+      }
+      stage.appendChild(frame);
+    }
+
+    function navigate(raw, push) {
+      const url = normalize(raw);
+      if (!url) return;
+      const tab = current();
+      if (push !== false) {
+        tab.history = tab.history.slice(0, tab.index + 1);
+        tab.history.push(url);
+        tab.index = tab.history.length - 1;
+      }
+      tab.url = url;
+      try {
+        tab.title = new URL(url).hostname.replace(/^www\\./, "") || "Tab";
+      } catch (e) { tab.title = "Tab"; }
+      urlInput.value = url;
+      ensureProxySW().then(function () {
+        showFrame(url);
+        renderTabs();
+        updateNav();
+      }).catch(function (err) {
+        // still try frame (may work if UV already active)
+        try { showFrame(url); } catch (e2) { showProxyError(err); }
+        renderTabs();
+        updateNav();
+      });
+    }
+
+    function updateNav() {
+      const tab = current();
+      backBtn.disabled = !tab || tab.index <= 0;
+      fwdBtn.disabled = !tab || tab.index >= tab.history.length - 1;
+    }
+
+    function paint() {
+      const tab = current();
+      urlInput.value = tab.url || "";
+      if (!tab.url) showHome();
+      else showFrame(tab.url);
+      renderTabs();
+      updateNav();
+    }
+
+    el.querySelector("#web-form").onsubmit = e => {
+      e.preventDefault();
+      navigate(urlInput.value);
+    };
+    backBtn.onclick = () => {
+      const tab = current();
+      if (tab.index > 0) {
+        tab.index--;
+        tab.url = tab.history[tab.index];
+        urlInput.value = tab.url;
+        showFrame(tab.url);
+        renderTabs();
+        updateNav();
+      }
+    };
+    fwdBtn.onclick = () => {
+      const tab = current();
+      if (tab.index < tab.history.length - 1) {
+        tab.index++;
+        tab.url = tab.history[tab.index];
+        urlInput.value = tab.url;
+        showFrame(tab.url);
+        renderTabs();
+        updateNav();
+      }
+    };
+    el.querySelector("#web-reload").onclick = () => {
+      const tab = current();
+      if (tab.url) showFrame(tab.url);
+      else showHome();
+    };
+    el.querySelector("#web-home").onclick = () => {
+      const tab = current();
+      tab.url = "";
+      tab.title = "New tab";
+      urlInput.value = "";
+      showHome();
+      renderTabs();
+      updateNav();
+    };
+
+    ensureProxySW().catch(function(){});
+    paint();
+  }
+
+
+
+
+}
+
+/* ===== DESKTOP + DOCK ICONS ===== */
+function buildDesktopAndDock() {
+  const desk = document.getElementById("deskIcons");
+  desk.innerHTML = "";
+  DESKTOP_ORDER.forEach(id => {
+    const a = APPS[id];
+    const d = document.createElement("div");
+    d.className = "desk-icon";
+    d.innerHTML = `<div class="ico">${appLogo(id)}</div><span>${a.name}</span>`;
+    d.ondblclick = () => openApp(id);
+    desk.appendChild(d);
+  });
+
+  const dockApps = document.getElementById("dockApps");
+  dockApps.innerHTML = "";
+  DOCK_PINNED.forEach(id => {
+    const a = APPS[id];
+    const btn = document.createElement("div");
+    btn.className = "dock-item";
+    btn.dataset.app = id;
+    btn.title = a.name;
+    btn.innerHTML = appLogo(id) + `<div class="running-dot"></div>`;
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      openApp(id);
+    };
+    dockApps.appendChild(btn);
+  });
+
+  document.getElementById("startBtn").onclick = e => { e.stopPropagation(); openApp("store"); };
+  updateDockState();
+}
+
+loadAllLogos(Object.keys(APPS)).then(buildDesktopAndDock);
+
+/* ===== COMET BG ===== */
+(function(){
+  const canvas=document.getElementById("bg");
+  const ctx=canvas.getContext("2d",{alpha:false});
+  let W=0,H=0,dpr=1,targetX=0,targetY=0,hasMouse=false,cx=0,cy=0,prevX=0,prevY=0;
+  const MAX=160; const parts=new Array(MAX);
+  for(let i=0;i<MAX;i++) parts[i]={on:false,x:0,y:0,vx:0,vy:0,life:0,decay:0,size:0,hue:0};
+  let pi=0;
+  function spawn(x,y,vx,vy){
+    const p=parts[pi];pi=(pi+1)%MAX;p.on=true;
+    p.x=x+(Math.random()-.5)*6;p.y=y+(Math.random()-.5)*6;
+    const ang=Math.atan2(vy,vx)+Math.PI+(Math.random()-.5)*1.3;
+    const spd=.8+Math.random()*2.5;
+    p.vx=Math.cos(ang)*spd*.6-vx*.2;p.vy=Math.sin(ang)*spd*.6-vy*.2;
+    p.life=1;p.decay=.016+Math.random()*.022;p.size=1.4+Math.random()*3;p.hue=190+Math.random()*40;
+  }
+  let starCanvas=null;
+  function buildStars(){
+    starCanvas=document.createElement("canvas");starCanvas.width=W;starCanvas.height=H;
+    const s=starCanvas.getContext("2d");s.fillStyle="#000";s.fillRect(0,0,W,H);
+    for(let i=0;i<110;i++){const x=Math.random()*W,y=Math.random()*H,r=Math.random()*1.5+.4,a=.55+Math.random()*.45;
+      s.beginPath();s.arc(x,y,r,0,Math.PI*2);s.fillStyle=`rgba(230,240,255,${a})`;s.fill();}
+  }
+  function resize(){
+    dpr=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;
+    canvas.width=Math.floor(W*dpr);canvas.height=Math.floor(H*dpr);
+    canvas.style.width=W+"px";canvas.style.height=H+"px";
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    if(!hasMouse){cx=W/2;cy=H/2;targetX=cx;targetY=cy;}
+    buildStars();
+  }
+  addEventListener("mousemove",e=>{targetX=e.clientX;targetY=e.clientY;hasMouse=true;});
+  addEventListener("touchmove",e=>{if(e.touches[0]){targetX=e.touches[0].clientX;targetY=e.touches[0].clientY;hasMouse=true;}},{passive:true});
+  function draw(){
+    if(starCanvas)ctx.drawImage(starCanvas,0,0);else{ctx.fillStyle="#000";ctx.fillRect(0,0,W,H);}
+    const ease=.18;prevX=cx;prevY=cy;cx+=(targetX-cx)*ease;cy+=(targetY-cy)*ease;
+    const vx=cx-prevX,vy=cy-prevY,speed=Math.sqrt(vx*vx+vy*vy);
+    if(speed>.3){spawn(cx,cy,vx,vy);if(speed>1.5)spawn(cx,cy,vx,vy);if(speed>4)spawn(cx,cy,vx,vy);}
+    for(let i=0;i<MAX;i++){const p=parts[i];if(!p.on)continue;p.x+=p.vx;p.y+=p.vy;p.life-=p.decay;
+      if(p.life<=0){p.on=false;continue;}
+      ctx.beginPath();ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2);
+      ctx.fillStyle=`hsla(${p.hue},90%,78%,${p.life*.9})`;ctx.fill();}
+    const r=14;ctx.save();ctx.translate(cx,cy);
+    ctx.beginPath();const pts=12;
+    for(let i=0;i<=pts;i++){const ang=(i/pts)*Math.PI*2;const jitter=.78+Math.sin(i*2.7+cx*.01)*.12+Math.cos(i*1.9)*.1;
+      const rad=r*jitter,x=Math.cos(ang)*rad,y=Math.sin(ang)*rad;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);}
+    ctx.closePath();
+    const rock=ctx.createRadialGradient(-r*.3,-r*.3,0,0,0,r*1.2);
+    rock.addColorStop(0,"#d8e8f5");rock.addColorStop(.35,"#9bb8d0");rock.addColorStop(.7,"#6a8499");rock.addColorStop(1,"#3d4f5c");
+    ctx.fillStyle=rock;ctx.fill();
+    function crater(ox,oy,size){ctx.beginPath();ctx.arc(ox,oy,size,0,Math.PI*2);ctx.fillStyle="rgba(30,40,50,.55)";ctx.fill();
+      ctx.beginPath();ctx.arc(ox-size*.25,oy-size*.25,size*.7,0,Math.PI*2);ctx.fillStyle="rgba(200,220,240,.15)";ctx.fill();}
+    crater(-r*.35,-r*.25,r*.28);crater(r*.3,r*.15,r*.2);crater(-r*.1,r*.4,r*.16);crater(r*.45,-r*.35,r*.14);
+    ctx.strokeStyle="rgba(255,255,255,.12)";ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(-r*.6,-r*.1);ctx.lineTo(-r*.2,r*.3);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(r*.1,-r*.5);ctx.lineTo(r*.5,r*.1);ctx.stroke();
+    ctx.beginPath();ctx.arc(-r*.25,-r*.3,r*.35,0,Math.PI*2);ctx.fillStyle="rgba(220,245,255,.55)";ctx.fill();
+    ctx.beginPath();ctx.arc(-r*.3,-r*.35,r*.12,0,Math.PI*2);ctx.fillStyle="rgba(255,255,255,.85)";ctx.fill();
+    ctx.restore();
+    requestAnimationFrame(draw);
+  }
+  addEventListener("resize",resize);resize();requestAnimationFrame(draw);
+})();
+
+/* ===== CLOCK / VOLUME / NOTIFS ===== */
+function updateClock(){
+  const now=new Date();let h=now.getHours();const m=now.getMinutes().toString().padStart(2,"0"),ap=h>=12?"PM":"AM";h=h%12||12;
+  document.getElementById("time").textContent=`${h}:${m} ${ap}`;
+  const days=["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"];
+  const months=["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
+  document.getElementById("date").textContent=`${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}`;
+}
+updateClock();setInterval(updateClock,1000);
+
+let isDragging=false;
+const volumePopup=document.getElementById("volumePopup"),volumeBtn=document.getElementById("volumeBtn");
+const volumeFill=document.getElementById("volumeFill"),volumeThumb=document.getElementById("volumeThumb");
+const volumeValue=document.getElementById("volumeValue"),volumeTrack=document.getElementById("volumeTrack");
+function setVolume(val, fromSettings){
+  settings.volume=Math.max(0,Math.min(100,val));
+  volumeFill.style.height=settings.volume+"%";
+  volumeThumb.style.bottom=`calc(${settings.volume}% - 6px)`;
+  volumeValue.textContent=Math.round(settings.volume);
+  if(!fromSettings) saveSettings();
+}
+setVolume(settings.volume, true);
+volumeBtn.onclick=e=>{e.stopPropagation();notifPanel.classList.remove("show");volumePopup.classList.toggle("show");};
+function updateFromY(y){const r=volumeTrack.getBoundingClientRect();setVolume((1-(y-r.top)/r.height)*100);}
+volumeTrack.onmousedown=e=>{isDragging=true;updateFromY(e.clientY);};
+addEventListener("mousemove",e=>{if(isDragging)updateFromY(e.clientY);});
+addEventListener("mouseup",()=>isDragging=false);
+
+const notifPanel=document.getElementById("notifPanel"),notifBtn=document.getElementById("notifBtn");
+const notifList=document.getElementById("notifList"),notifBadge=document.getElementById("notifBadge");
+const toastContainer=document.getElementById("toastContainer");
+let notifications=[];
+notifBtn.onclick=e=>{e.stopPropagation();volumePopup.classList.remove("show");notifPanel.classList.toggle("show");if(notifPanel.classList.contains("show"))notifBadge.classList.remove("show");};
+document.getElementById("clearNotifs").onclick=()=>{notifications=[];renderNotifications();localStorage.setItem("webos-notifications","[]");};
+function renderNotifications(){if(!notifications.length){notifList.innerHTML=`<div class="notif-empty">No notifications</div>`;return;}
+  notifList.innerHTML=notifications.map(n=>`<div class="notif-item"><div class="notif-title">${esc(n.title)}</div><div class="notif-body">${esc(n.body)}</div><div class="notif-time">${n.time||""}</div></div>`).join("");}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function showToast(t,b){if(!settings.notifications)return;const el=document.createElement("div");el.className="toast";el.innerHTML=`<div class="toast-title">${esc(t)}</div><div class="toast-body">${esc(b)}</div>`;toastContainer.appendChild(el);setTimeout(()=>{el.style.opacity="0";el.style.transition="opacity .3s";setTimeout(()=>el.remove(),300);},4000);}
+function addNotification(t,b){if(!settings.notifications)return;notifications.unshift({title:t,body:b,time:new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})});renderNotifications();showToast(t,b);notifBadge.classList.add("show");localStorage.setItem("webos-notifications",JSON.stringify(notifications));}
+function loadNotifications(){try{const d=localStorage.getItem("webos-notifications");if(d){notifications=JSON.parse(d);renderNotifications();if(notifications.length)notifBadge.classList.add("show");}}catch(e){}}
+async function loadFromJson(){try{const r=await fetch("notifications.json?"+Date.now());if(r.ok){const d=await r.json();if(Array.isArray(d))d.forEach(n=>n.title&&addNotification(n.title,n.body||""));}}catch(e){}}
+
+window.WebOS={notify:(t,b)=>addNotification(t,b),setVolume:v=>setVolume(v),getVolume:()=>settings.volume,open:id=>openApp(id)};
+
+document.getElementById("desktop").onclick=e=>{if(e.target.id==="desktop"||e.target.id==="bg"){volumePopup.classList.remove("show");notifPanel.classList.remove("show");}};
+volumePopup.onclick=e=>e.stopPropagation();notifPanel.onclick=e=>e.stopPropagation();
+
+applySettings();
+loadNotifications();
+loadFromJson();
+setInterval(loadFromJson,3000);
+</script>
+</body>
+</html>
